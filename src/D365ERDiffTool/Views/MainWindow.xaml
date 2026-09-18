@@ -1,0 +1,202 @@
+<Window x:Class="D365ERDiffTool.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:converters="clr-namespace:D365ERDiffTool.Converters"
+        xmlns:views="clr-namespace:D365ERDiffTool.Views"
+        Title="D365 ER Diff Tool"
+        Width="1500"
+        Height="900"
+        MinWidth="900"
+        MinHeight="500"
+        Background="{StaticResource WindowBrush}"
+        Foreground="{StaticResource FgBrush}"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
+        <converters:EmptyToVisibilityConverter x:Key="EmptyToVisibility" />
+    </Window.Resources>
+
+    <Window.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding CompareCommand}" />
+        <KeyBinding Key="F8" Command="{Binding NextChangeCommand}" />
+        <KeyBinding Key="F8" Modifiers="Shift" Command="{Binding PreviousChangeCommand}" />
+    </Window.InputBindings>
+
+    <Grid Margin="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- The two files sit on one line either side of the actions, mirrored around Compare, so
+             each path is at the end that corresponds to the pane it feeds. -->
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <TextBox Grid.Column="0"
+                     VerticalAlignment="Center"
+                     Text="{Binding LeftPath, UpdateSourceTrigger=PropertyChanged}"
+                     ToolTip="The earlier version, or the parent configuration" />
+
+            <Button Grid.Column="1"
+                    Margin="4,0,0,0"
+                    Command="{Binding BrowseLeftCommand}"
+                    Content="Open…"
+                    ToolTip="Choose the left file" />
+
+            <TextBlock Grid.Column="2"
+                       Margin="10,0,0,0"
+                       Foreground="{StaticResource FgMutedBrush}"
+                       Text="Left"
+                       VerticalAlignment="Center" />
+
+            <Button Grid.Column="3"
+                    Margin="8,0"
+                    Command="{Binding SwapCommand}"
+                    Content="&#x21C4;"
+                    ToolTip="Swap the two sides"
+                    Width="28" />
+
+            <Button Grid.Column="4"
+                    Command="{Binding CompareCommand}"
+                    Content="Compare"
+                    FontWeight="SemiBold"
+                    Padding="16,3"
+                    ToolTip="F5" />
+
+            <TextBlock Grid.Column="5"
+                       Margin="18,0,0,0"
+                       Foreground="{StaticResource FgMutedBrush}"
+                       Text="Right"
+                       VerticalAlignment="Center" />
+
+            <Button Grid.Column="6"
+                    Margin="10,0,4,0"
+                    Command="{Binding BrowseRightCommand}"
+                    Content="Open…"
+                    ToolTip="Choose the right file" />
+
+            <TextBox Grid.Column="7"
+                     VerticalAlignment="Center"
+                     Text="{Binding RightPath, UpdateSourceTrigger=PropertyChanged}"
+                     ToolTip="The later version, or the derived configuration" />
+        </Grid>
+
+        <!-- View switch and navigation. -->
+        <Grid Grid.Row="1" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <CheckBox Grid.Column="0"
+                      IsChecked="{Binding IsTreeView}"
+                      VerticalAlignment="Center"
+                      Content="Tree view"
+                      ToolTip="On: the objects inside the files. Off: the XML line by line." />
+
+            <CheckBox Grid.Column="1"
+                      Margin="16,0,0,0"
+                      IsChecked="{Binding IgnoreGuids}"
+                      VerticalAlignment="Center"
+                      Content="Ignore GUIDs"
+                      ToolTip="Treat values that differ only in their object ids as unchanged. A derivation reissues ids on everything it touches, so this clears a lot of noise from a parent comparison." />
+
+            <CheckBox Grid.Column="2"
+                      Margin="16,0,0,0"
+                      IsChecked="{Binding ChangesOnly}"
+                      VerticalAlignment="Center"
+                      Content="Changes only"
+                      Visibility="{Binding IsTreeView, Converter={StaticResource BoolToVisibility}}"
+                      ToolTip="Hide the branches that are identical on both sides" />
+
+            <TextBlock Grid.Column="3"
+                       Margin="24,0"
+                       Foreground="{StaticResource FgMutedBrush}"
+                       Text="{Binding Summary}"
+                       VerticalAlignment="Center" />
+
+            <!-- Whole-branch expand and collapse, only useful where there is a tree. -->
+            <Button Grid.Column="4"
+                    Command="{Binding ExpandSelectedCommand}"
+                    Content="+"
+                    FontWeight="Bold"
+                    ToolTip="Expand the selected node and everything under it"
+                    Visibility="{Binding IsTreeView, Converter={StaticResource BoolToVisibility}}"
+                    Width="28" />
+
+            <Button Grid.Column="5"
+                    Margin="4,0,12,0"
+                    Command="{Binding CollapseSelectedCommand}"
+                    Content="&#x2212;"
+                    FontWeight="Bold"
+                    ToolTip="Collapse the selected node and everything under it"
+                    Visibility="{Binding IsTreeView, Converter={StaticResource BoolToVisibility}}"
+                    Width="28" />
+
+            <Button Grid.Column="6"
+                    Command="{Binding PreviousChangeCommand}"
+                    Content="&#x25B2; Previous"
+                    ToolTip="Shift+F8 · steps from the cursor" />
+
+            <Button Grid.Column="7"
+                    Margin="4,0,0,0"
+                    Command="{Binding NextChangeCommand}"
+                    Content="&#x25BC; Next"
+                    ToolTip="F8 · steps from the cursor" />
+        </Grid>
+
+        <Border Grid.Row="2"
+                Margin="0,8,0,0"
+                Background="{x:Static converters:DiffBrushes.RemovedRow}"
+                BorderBrush="{x:Static converters:DiffBrushes.RemovedInline}"
+                BorderThickness="1"
+                Padding="10,6"
+                Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Foreground="{StaticResource FgBrush}"
+                       Text="{Binding Error}"
+                       TextWrapping="Wrap" />
+        </Border>
+
+        <Grid Grid.Row="3" Margin="0,8,0,0">
+            <views:TextDiffView Visibility="{Binding IsTreeView, Converter={StaticResource InverseBoolToVisibility}}" />
+            <views:TreeDiffView Visibility="{Binding IsTreeView, Converter={StaticResource BoolToVisibility}}" />
+
+            <!-- Sits over both views while a comparison runs. -->
+            <Border Background="#C01E1E1E"
+                    Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock FontSize="16"
+                           Foreground="{StaticResource FgBrush}"
+                           HorizontalAlignment="Center"
+                           Text="Comparing…"
+                           VerticalAlignment="Center" />
+            </Border>
+        </Grid>
+
+        <StatusBar Grid.Row="4" Margin="0,8,0,0">
+            <StatusBarItem>
+                <TextBlock Foreground="{StaticResource FgMutedBrush}" Text="{Binding Status}" />
+            </StatusBarItem>
+        </StatusBar>
+    </Grid>
+</Window>
