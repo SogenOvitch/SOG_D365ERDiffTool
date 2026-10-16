@@ -1,6 +1,6 @@
 using System.IO;
 using System.Text;
-using D365ERDiffTool.Model;
+using D365KnowledgeBase.ERParser;
 
 namespace D365ERDiffTool.Diff;
 
