@@ -27,6 +27,18 @@ public sealed class ErNode
     /// <summary>Short qualifier shown after the caption, e.g. "Table · CustInvoiceJour".</summary>
     public string? Detail { get; init; }
 
+    /// <summary>
+    /// Other identities this node answers to, most trustworthy first, used only when
+    /// <see cref="Key"/> finds no partner at all.
+    /// <para>
+    /// A derived mapping line is the case this exists for. Its own id is freshly issued, and D365
+    /// renames it on the way — "Project Invoice" becomes "Project InvoiceCopier" — so neither the
+    /// id nor the name can find the line it came from. The derivation link can: a derived line
+    /// records its origin in <c>@Base</c>, and that is the parent line's own id.
+    /// </para>
+    /// </summary>
+    public List<string> Identities { get; } = new();
+
     public List<ErProperty> Properties { get; } = new();
 
     public List<ErNode> Children { get; } = new();
@@ -34,5 +46,19 @@ public sealed class ErNode
     public void Add(string name, string? value)
     {
         if (!string.IsNullOrEmpty(value)) Properties.Add(new ErProperty(name, value));
+    }
+
+    /// <summary>
+    /// Declares an alternate identity. The scheme keeps two kinds of token apart, so a descriptor
+    /// name can never be mistaken for a GUID.
+    /// </summary>
+    public void Identify(string scheme, string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return;
+
+        var identity = scheme + ":" + value;
+
+        if (!Identities.Contains(identity, StringComparer.OrdinalIgnoreCase))
+            Identities.Add(identity);
     }
 }

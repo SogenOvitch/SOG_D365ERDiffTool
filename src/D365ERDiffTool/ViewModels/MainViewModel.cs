@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.IO;
 using System.Windows.Input;
 using D365ERDiffTool.Diff;
 using D365ERDiffTool.Model;
+using D365ERDiffTool.Services;
 using D365ERDiffTool.Parsing;
 using Microsoft.Win32;
 
@@ -22,6 +24,56 @@ public sealed class MainViewModel : ObservableObject
         PreviousChangeCommand = new RelayCommand(() => StepChange(forward: false), HasChanges);
         ExpandSelectedCommand = new RelayCommand(() => SetSelectedExpanded(true), HasSelectedNode);
         CollapseSelectedCommand = new RelayCommand(() => SetSelectedExpanded(false), HasSelectedNode);
+
+        // Restored before any binding fires, so the initial assignment does not trigger a save.
+        _fontScale = SettingsStore.Load().FontScale;
+        _settingsLoaded = true;
+    }
+
+    // --------------------------------------------------------------- UI scaling
+
+    private readonly bool _settingsLoaded;
+
+    private double _fontScale = AppSettings.DefaultFontScale;
+
+    /// <summary>
+    /// Whole-UI size multiplier, bound to a scale transform on the window's root.
+    /// <para>
+    /// The whole layout is scaled rather than only the inherited font size, because the templates
+    /// here set explicit sizes — the diff panes are Consolas 12 whatever the window says — and
+    /// those would ignore a font change.
+    /// </para>
+    /// </summary>
+    public double FontScale
+    {
+        get => _fontScale;
+        private set
+        {
+            if (!Set(ref _fontScale, value)) return;
+
+            OnPropertyChanged(nameof(FontScaleText));
+
+            if (_settingsLoaded) SettingsStore.Save(new AppSettings { FontScale = _fontScale });
+        }
+    }
+
+    /// <summary>
+    /// Text-box view of <see cref="FontScale"/>. Parses decimals with either separator, clamps to
+    /// the allowed range, and snaps back to the accepted value on anything it cannot read.
+    /// </summary>
+    public string FontScaleText
+    {
+        get => _fontScale.ToString("0.##", CultureInfo.InvariantCulture);
+        set
+        {
+            var text = (value ?? "").Trim().Replace(',', '.');
+
+            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+                FontScale = AppSettings.ClampFontScale(parsed);
+
+            // Raised unconditionally so a rejected entry is replaced by what is actually in force.
+            OnPropertyChanged(nameof(FontScaleText));
+        }
     }
 
     // ------------------------------------------------------------------- inputs
@@ -109,6 +161,27 @@ public sealed class MainViewModel : ObservableObject
         set
         {
             if (!Set(ref _ignoreGuids, value)) return;
+
+            if (HasResult && IsIdle) _ = CompareAsync();
+        }
+    }
+
+    private bool _ignoreVersions;
+
+    /// <summary>
+    /// Treats the revision of a referenced object as noise: the "v259" a data source carries
+    /// because of the model it reads, not because of anything the configuration does.
+    /// <para>
+    /// Like <see cref="IgnoreGuids"/> this changes the comparison rather than the presentation, so
+    /// it re-runs rather than filtering a result computed under the other rule.
+    /// </para>
+    /// </summary>
+    public bool IgnoreVersions
+    {
+        get => _ignoreVersions;
+        set
+        {
+            if (!Set(ref _ignoreVersions, value)) return;
 
             if (HasResult && IsIdle) _ = CompareAsync();
         }
@@ -269,6 +342,7 @@ public sealed class MainViewModel : ObservableObject
         var left = LeftPath;
         var right = RightPath;
         var ignoreGuids = IgnoreGuids;
+        var ignoreVersions = IgnoreVersions;
 
         IsBusy = true;
         Status = "Reading and comparing…";
@@ -278,7 +352,7 @@ public sealed class MainViewModel : ObservableObject
         {
             // The model mapping sample is 3.3 MB and parses in about 180 ms per side. That is
             // short, but not short enough to freeze the window while it happens.
-            var result = await Task.Run(() => Build(left, right, ignoreGuids));
+            var result = await Task.Run(() => Build(left, right, ignoreGuids, ignoreVersions));
 
             LeftCaption = Describe(result.LeftEnvelope);
             RightCaption = Describe(result.RightEnvelope);
@@ -334,7 +408,8 @@ public sealed class MainViewModel : ObservableObject
         ErEnvelope RightEnvelope,
         string? Error);
 
-    private static CompareResult Build(string leftPath, string rightPath, bool ignoreGuids)
+    private static CompareResult Build(
+        string leftPath, string rightPath, bool ignoreGuids, bool ignoreVersions)
     {
         // The envelope read is a streaming pass and costs a fraction of the full parse, so the
         // types are settled before any of the expensive work is done.
@@ -346,7 +421,7 @@ public sealed class MainViewModel : ObservableObject
 
         var leftLines = Diff.TextDiff.ReadLines(leftPath);
         var rightLines = Diff.TextDiff.ReadLines(rightPath);
-        var text = Diff.TextDiff.Compare(leftLines, rightLines, ignoreGuids);
+        var text = Diff.TextDiff.Compare(leftLines, rightLines, ignoreGuids, ignoreVersions);
 
         var leftConfig = ErConfigurationReader.Read(leftPath);
         var rightConfig = ErConfigurationReader.Read(rightPath);
@@ -354,7 +429,8 @@ public sealed class MainViewModel : ObservableObject
         var tree = TreeDiff.Compare(
             ErTreeBuilder.Build(leftConfig),
             ErTreeBuilder.Build(rightConfig),
-            ignoreGuids);
+            ignoreGuids,
+            ignoreVersions);
 
         return new CompareResult(text, tree, leftEnvelope, rightEnvelope, null);
     }

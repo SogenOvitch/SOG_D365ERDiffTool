@@ -10,11 +10,33 @@ public sealed class PropertyDiff
     /// <summary>Whether values that differ only in their object ids count as equal.</summary>
     public bool IgnoreGuids { get; init; }
 
-    public DiffStatus Status =>
-        Left is null ? DiffStatus.Added
-      : Right is null ? DiffStatus.Removed
-      : GuidMask.Equal(Left, Right, IgnoreGuids) ? DiffStatus.Same
-      : DiffStatus.Modified;
+    /// <summary>Whether values that differ only in a referenced object's revision count as equal.</summary>
+    public bool IgnoreVersions { get; init; }
+
+    public DiffStatus Status
+    {
+        get
+        {
+            // A version property is the number and nothing else, so once the number is ignored
+            // there is nothing left of it to compare — including the case where one side has none.
+            if (IgnoreVersions && VersionMask.IsVersionProperty(Name)) return DiffStatus.Same;
+
+            if (Left is null) return Right is null ? DiffStatus.Same : DiffStatus.Added;
+            if (Right is null) return DiffStatus.Removed;
+
+            return string.Equals(Canonical(Left), Canonical(Right), StringComparison.Ordinal)
+                ? DiffStatus.Same
+                : DiffStatus.Modified;
+        }
+    }
+
+    /// <summary>The value as it is compared: whatever is being ignored, masked out of it.</summary>
+    private string Canonical(string value)
+    {
+        var text = IgnoreGuids ? GuidMask.Mask(value) : value;
+
+        return IgnoreVersions && VersionMask.CarriesVersion(Name) ? VersionMask.Mask(text) : text;
+    }
 
     public bool IsChanged => Status != DiffStatus.Same;
 
@@ -118,9 +140,10 @@ public sealed class TreeDiffResult
 /// <summary>Matches two semantic trees node by node and records what differs.</summary>
 public static class TreeDiff
 {
-    public static TreeDiffResult Compare(ErNode left, ErNode right, bool ignoreGuids = false)
+    public static TreeDiffResult Compare(
+        ErNode left, ErNode right, bool ignoreGuids = false, bool ignoreVersions = false)
     {
-        var counts = new Counts { IgnoreGuids = ignoreGuids };
+        var counts = new Counts { IgnoreGuids = ignoreGuids, IgnoreVersions = ignoreVersions };
         var root = Match(left, right, counts);
 
         return new TreeDiffResult
@@ -140,13 +163,15 @@ public static class TreeDiff
 
         /// <summary>Carried through the walk so every property comparison uses the same rule.</summary>
         public bool IgnoreGuids { get; init; }
+
+        public bool IgnoreVersions { get; init; }
     }
 
     private static DiffTreeNode Match(ErNode left, ErNode right, Counts counts)
     {
         var node = new DiffTreeNode { Left = left, Right = right };
 
-        node.Properties.AddRange(CompareProperties(left, right, counts.IgnoreGuids));
+        node.Properties.AddRange(CompareProperties(left, right, counts));
         node.Status = node.Properties.Any(p => p.IsChanged) ? DiffStatus.Modified : DiffStatus.Same;
 
         if (node.Status == DiffStatus.Modified) counts.Modified++;
@@ -154,6 +179,195 @@ public static class TreeDiff
         MatchChildren(node, left.Children, right.Children, counts);
 
         return node;
+    }
+
+    /// <summary>
+    /// Matches two child lists as sets: every node is paired with its counterpart wherever it sits,
+    /// by key first and then by alternate identity.
+    /// <para>
+    /// The result is laid out in the right-hand order, with each removed node flushed at the point
+    /// its surviving left-hand neighbours reached, so a line that is gone still reads in the place
+    /// it used to hold.
+    /// </para>
+    /// </summary>
+    private static void MatchAsSet(
+        DiffTreeNode parent,
+        List<ErNode> left,
+        List<ErNode> right,
+        Counts counts)
+    {
+        var partnerOfRight = new int[right.Count];
+        Array.Fill(partnerOfRight, -1);
+
+        var takenLeft = new bool[left.Count];
+
+        // Keys first. A repeated key is possible — a data source can be declared twice — so the
+        // candidates for one key are consumed in order rather than looked up as a single entry.
+        var leftByKey = new Dictionary<string, Queue<int>>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (!leftByKey.TryGetValue(left[i].Key, out var queue))
+                leftByKey[left[i].Key] = queue = new Queue<int>();
+
+            queue.Enqueue(i);
+        }
+
+        for (var j = 0; j < right.Count; j++)
+        {
+            if (!leftByKey.TryGetValue(right[j].Key, out var queue) || queue.Count == 0) continue;
+
+            var i = queue.Dequeue();
+            partnerOfRight[j] = i;
+            takenLeft[i] = true;
+        }
+
+        PairByIdentity(left, right, partnerOfRight, takenLeft);
+
+        var emitted = new bool[left.Count];
+        var pointer = 0;
+
+        void FlushRemovalsBefore(int limit)
+        {
+            while (pointer < limit)
+            {
+                if (!takenLeft[pointer] && !emitted[pointer])
+                {
+                    AddChild(parent, Removed(left[pointer], counts));
+                    emitted[pointer] = true;
+                }
+
+                pointer++;
+            }
+        }
+
+        for (var j = 0; j < right.Count; j++)
+        {
+            var i = partnerOfRight[j];
+
+            if (i < 0)
+            {
+                AddChild(parent, Added(right[j], counts));
+                continue;
+            }
+
+            FlushRemovalsBefore(i);
+
+            emitted[i] = true;
+            pointer = Math.Max(pointer, i + 1);
+
+            AddChild(parent, Match(left[i], right[j], counts));
+        }
+
+        FlushRemovalsBefore(left.Count);
+    }
+
+    /// <summary>
+    /// Pairs whatever the keys could not, on the alternate identities the nodes declare.
+    /// <para>
+    /// Pairing has to be unambiguous: an identity claimed by two candidates is left alone rather
+    /// than guessed at. Declaring a wrong pair would be worse than declaring none, because the
+    /// bindings underneath would then be compared against the wrong line.
+    /// </para>
+    /// </summary>
+    private static void PairByIdentity(
+        List<ErNode> left,
+        List<ErNode> right,
+        int[] partnerOfRight,
+        bool[] takenLeft)
+    {
+        var byIdentity = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (takenLeft[i]) continue;
+
+            foreach (var identity in left[i].Identities)
+            {
+                if (!byIdentity.TryGetValue(identity, out var sharing))
+                    byIdentity[identity] = sharing = new List<int>();
+
+                sharing.Add(i);
+            }
+        }
+
+        if (byIdentity.Count == 0) return;
+
+        for (var j = 0; j < right.Count; j++)
+        {
+            if (partnerOfRight[j] >= 0) continue;
+
+            // Identities are tried in the order the node declared them, so the derivation link is
+            // consulted before weaker evidence such as the model root a line maps.
+            foreach (var identity in right[j].Identities)
+            {
+                if (!byIdentity.TryGetValue(identity, out var sharing)) continue;
+
+                var free = sharing.FindAll(i => !takenLeft[i]);
+                if (free.Count != 1) continue;
+
+                partnerOfRight[j] = free[0];
+                takenLeft[free[0]] = true;
+                break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The left keys, with any that found no partner swapped for a counterpart's key where the two
+    /// nodes agree on an alternate identity.
+    /// <para>
+    /// This only ever rescues nodes that would otherwise have been reported as one side removed and
+    /// the other added. A node whose key already matches is never looked at, so comparing two
+    /// versions of one configuration — where every key matches — is unaffected.
+    /// </para>
+    /// <para>
+    /// Pairing has to be unambiguous: an identity claimed by two candidates is left alone rather
+    /// than guessed at. Declaring a wrong pair would be worse than declaring none, because the
+    /// bindings underneath would then be diffed against the wrong line.
+    /// </para>
+    /// </summary>
+    private static List<string> Reconcile(List<ErNode> left, List<ErNode> right)
+    {
+        var keys = left.Select(n => n.Key).ToList();
+
+        var rightKeys = new HashSet<string>(right.Select(n => n.Key), StringComparer.OrdinalIgnoreCase);
+        var leftKeys = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
+
+        var orphanedRight = right.Where(n => !leftKeys.Contains(n.Key) && n.Identities.Count > 0).ToList();
+        if (orphanedRight.Count == 0) return keys;
+
+        var byIdentity = new Dictionary<string, List<ErNode>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var node in orphanedRight)
+        foreach (var identity in node.Identities)
+        {
+            if (!byIdentity.TryGetValue(identity, out var sharing))
+                byIdentity[identity] = sharing = new List<ErNode>();
+
+            sharing.Add(node);
+        }
+
+        var claimed = new HashSet<ErNode>();
+
+        for (var i = 0; i < left.Count; i++)
+        {
+            if (rightKeys.Contains(keys[i])) continue;
+
+            // Identities are tried in the order the node declared them, so the derivation link is
+            // consulted before weaker evidence such as the model root a line maps.
+            foreach (var identity in left[i].Identities)
+            {
+                if (!byIdentity.TryGetValue(identity, out var sharing)) continue;
+
+                var free = sharing.Where(candidate => !claimed.Contains(candidate)).ToList();
+                if (free.Count != 1) continue;
+
+                claimed.Add(free[0]);
+                keys[i] = free[0].Key;
+                break;
+            }
+        }
+
+        return keys;
     }
 
     /// <summary>
@@ -173,7 +387,20 @@ public static class TreeDiff
     {
         if (left.Count == 0 && right.Count == 0) return;
 
-        var leftKeys = left.Select(n => n.Key).ToList();
+        // Children that carry a durable identity are a set, not a sequence: a file lists its
+        // mapping lines in GUID order, which means nothing and differs between two configurations.
+        // Matching those in order would cap the result at the longest common subsequence — seven
+        // lines that all have a counterpart would pair only three.
+        //
+        // Everything else keeps the ordered match, because for it the order is the structure: the
+        // sequence of components in a format is the sequence the output is written in.
+        if (left.Exists(n => n.Identities.Count > 0) || right.Exists(n => n.Identities.Count > 0))
+        {
+            MatchAsSet(parent, left, right, counts);
+            return;
+        }
+
+        var leftKeys = Reconcile(left, right);
         var rightKeys = right.Select(n => n.Key).ToList();
 
         // GUID casing is not stable across exports (schema doc §10.3), and neither is the casing of
@@ -232,7 +459,8 @@ public static class TreeDiff
             {
                 Name = property.Name,
                 Right = property.Value,
-                IgnoreGuids = counts.IgnoreGuids
+                IgnoreGuids = counts.IgnoreGuids,
+                IgnoreVersions = counts.IgnoreVersions
             });
 
         // A whole new subtree is reported as one addition with its contents attached, not as one
@@ -254,7 +482,8 @@ public static class TreeDiff
             {
                 Name = property.Name,
                 Left = property.Value,
-                IgnoreGuids = counts.IgnoreGuids
+                IgnoreGuids = counts.IgnoreGuids,
+                IgnoreVersions = counts.IgnoreVersions
             });
 
         foreach (var child in node.Children)
@@ -268,7 +497,7 @@ public static class TreeDiff
     /// right side declares. Properties are omitted entirely when absent, so a property present on
     /// one side only is a real difference rather than a null to skip.
     /// </summary>
-    private static List<PropertyDiff> CompareProperties(ErNode left, ErNode right, bool ignoreGuids)
+    private static List<PropertyDiff> CompareProperties(ErNode left, ErNode right, Counts counts)
     {
         var rightByName = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var property in right.Properties) rightByName[property.Name] = property.Value;
@@ -285,7 +514,8 @@ public static class TreeDiff
                 Name = property.Name,
                 Left = property.Value,
                 Right = rightByName.TryGetValue(property.Name, out var value) ? value : null,
-                IgnoreGuids = ignoreGuids
+                IgnoreGuids = counts.IgnoreGuids,
+                IgnoreVersions = counts.IgnoreVersions
             });
         }
 
@@ -295,7 +525,8 @@ public static class TreeDiff
                 {
                     Name = property.Name,
                     Right = property.Value,
-                    IgnoreGuids = ignoreGuids
+                    IgnoreGuids = counts.IgnoreGuids,
+                    IgnoreVersions = counts.IgnoreVersions
                 });
 
         return result;

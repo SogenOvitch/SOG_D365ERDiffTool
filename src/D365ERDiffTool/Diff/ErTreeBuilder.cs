@@ -246,6 +246,24 @@ public static class ErTreeBuilder
                 : mapping.DirectionName
         };
 
+        // Deriving a configuration reissues the ids of its mapping lines and renames them — D365
+        // appends "Copier" or "Copy" — so a parent and its child agree on neither. These are the
+        // two things they still agree on.
+        //
+        // The derivation link first: a derived line records where it came from in @Base, and that
+        // reference is the parent line's own id. Declaring both sides of the link under one scheme
+        // is what lets a line and its origin recognise each other — and it pairs two siblings as
+        // well, since they name the same base.
+        node.Identify("derivation", mapping.Id);
+        node.Identify("derivation", GuidOf(mapping.BaseReference));
+
+        // Then the model root the line maps, which survives everything but is weaker: it is
+        // absent on some lines entirely, and an import and an export line can map the same root,
+        // so the direction goes in with it.
+        if (mapping.RootDescriptor is { Length: > 0 } descriptor)
+            node.Identify("root", descriptor + "|" + mapping.DirectionName);
+
+        node.Add("Name", mapping.Name);
         node.Add("Description", mapping.Description);
         node.Add("Root descriptor", mapping.RootDescriptor);
         node.Add("Model", mapping.ModelName);
@@ -351,5 +369,22 @@ public static class ErTreeBuilder
     {
         var text = string.Join(" · ", parts.Where(p => !string.IsNullOrEmpty(p)));
         return text.Length == 0 ? null : text;
+    }
+
+    /// <summary>
+    /// The object id out of a versioned reference: <c>{guid},97</c> gives <c>{guid}</c>.
+    /// <para>
+    /// The version is dropped on purpose. A child names the exact parent version it was derived
+    /// from, and that version moves on; the object it points at does not.
+    /// </para>
+    /// </summary>
+    private static string? GuidOf(string? reference)
+    {
+        if (string.IsNullOrEmpty(reference)) return null;
+
+        var comma = reference.IndexOf(',');
+        var guid = comma < 0 ? reference : reference[..comma];
+
+        return guid.Length == 0 ? null : guid;
     }
 }

@@ -127,13 +127,14 @@ public static class TextDiff
     public static TextDiffResult Compare(
         IReadOnlyList<string> left,
         IReadOnlyList<string> right,
-        bool ignoreGuids = false)
+        bool ignoreGuids = false,
+        bool ignoreVersions = false)
     {
         // Lines are aligned on their masked form and displayed raw. A line whose only difference is
         // an object id therefore lands on one row as unchanged, with each side still showing what
         // it actually says.
         var (leftIds, rightIds) = SequenceIds.Assign(
-            Keys(left, ignoreGuids), Keys(right, ignoreGuids));
+            Keys(left, ignoreGuids, ignoreVersions), Keys(right, ignoreGuids, ignoreVersions));
 
         var (modifiedLeft, modifiedRight) = MyersDiff.Compare(leftIds, rightIds);
 
@@ -221,12 +222,14 @@ public static class TextDiff
         };
     }
 
-    private static IReadOnlyList<string> Keys(IReadOnlyList<string> lines, bool ignoreGuids)
+    private static IReadOnlyList<string> Keys(
+        IReadOnlyList<string> lines, bool ignoreGuids, bool ignoreVersions)
     {
-        if (!ignoreGuids) return lines;
+        if (!ignoreGuids && !ignoreVersions) return lines;
 
         var keys = new string[lines.Count];
-        for (var i = 0; i < lines.Count; i++) keys[i] = GuidMask.Mask(lines[i]);
+        for (var i = 0; i < lines.Count; i++)
+            keys[i] = VersionMask.Key(GuidMask.Key(lines[i], ignoreGuids), ignoreVersions);
 
         return keys;
     }

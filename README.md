@@ -50,6 +50,17 @@ starts from there rather than carrying on from wherever it left off. F5 re-runs 
 **Ignore GUIDs** treats values that differ only in their object ids as unchanged, in both views.
 See below for what it is worth in practice.
 
+**Ignore version** treats the revision of a *referenced* object as noise — the `v259` a data source
+carries because of the model it reads, not because of anything the configuration does. The
+configuration's own version is untouched: comparing two versions of one file is the whole point of
+it, so `Version` and `Public version` keep counting.
+
+**Font ×** scales the whole window, 0.5 to 3, and is remembered in
+`%APPDATA%\D365ERDiffTool\settings.json`. It starts at 1.2. The layout is scaled rather than the
+font alone, because the templates set explicit sizes — the diff panes are Consolas 12 whatever the
+window says. The panes keep laying out in unscaled units underneath, so the row and column
+arithmetic their cursor depends on is unaffected.
+
 ## When the two files do not match
 
 Comparing a format against a model mapping is refused rather than attempted: the two share nothing
@@ -72,7 +83,7 @@ Identity, not position, is what matches two nodes:
 | Format component | `ID.` GUID |
 | Data source | full path |
 | Model binding | model path (`@Path`) |
-| Mapping line | `ERModelMapping/@ID.` |
+| Mapping line | `ERModelMapping/@ID.`, then `@Base`, then root descriptor |
 | Model descriptor / field | name |
 
 Component GUIDs survive both versioning and derivation, which is what makes the parent comparison
@@ -82,6 +93,59 @@ the 32 additions and 16 modifications that *are* the customization instead of th
 line movements that carry them.
 
 GUIDs and paths are matched case-insensitively: casing is not stable across exports.
+
+### Mapping lines across a derivation
+
+Mapping lines are the exception: deriving a configuration reissues their ids *and* renames them —
+D365 turns "Project Invoice" into "Project Invoice**Copier**" — so a parent and its child agree on
+neither id nor name. Keyed on the id alone, a parent against its child matched nothing at all:
+seven lines removed, seven added, and every binding underneath dragged along with them.
+
+Two further identities are tried when the key finds no partner:
+
+1. **The derivation link.** A derived line records its origin in `@Base`, and that reference *is*
+   the parent line's own `ID.`. It is the format's own answer to the question, not a guess — and it
+   pairs two siblings as well, since they name the same base.
+2. **The model root plus direction** (`@DataContainerDescriptor`), for a line with no usable
+   `@Base`. Weaker: the descriptor is absent on some lines entirely, and an import and an export
+   line can map the same root, so the direction goes in with it.
+
+A pairing is only taken when it is unambiguous — an identity claimed by two candidates is left
+alone, because the bindings underneath would then be compared against the wrong line.
+
+Mapping lines are also matched **as a set rather than a sequence**. A file lists them in GUID
+order, which differs between two configurations and means nothing; an ordered match caps the result
+at the longest common subsequence, which paired only three of the seven. Everything else keeps the
+ordered match, because there the order *is* the structure — the sequence of components in a format
+is the sequence the output is written in.
+
+On the sample pair this takes the comparison from **+3826 −3825 ~1** to **+1 −0 ~58**, with all
+seven lines paired and the rename reported rather than swallowed.
+
+## What "Ignore version" is actually worth
+
+Once the lines pair up, what dominates what is left is the model revision. A derived configuration
+points at its own derived model, and that model's revision has nothing to do with the parent's, so
+every data source naming a model enum reads as changed purely because `v259` became `v1`.
+
+Two things are masked, and only these:
+
+| | |
+|---|---|
+| `Model revision`, `Model version` | the whole value is the number, so there is nothing left to compare |
+| `Detail` | a standalone `v123` is replaced, so `PrePrintLevel v259` and `PrePrintLevel v1` match while `ListCode_1 v259` and `ListCode_2 v1` still differ |
+
+Nothing else is touched. A `v` glued to a name (`ListCode_v2`, `v2Name`) is part of the name, and
+the configuration's own `Version`, `Public version` and `Number` are left alone.
+
+On the sample parent-to-child pair the tree goes from **58 modified to 8** — the 50 version-only
+data sources stop counting, and what remains is the renames, the model swap and the header.
+
+**In the XML view it does next to nothing**, which is worth knowing before reaching for it. The
+revision is masked inside `RevisionNumber="259"`, but on these files those lines differ in their
+model GUID as well and are whole-line insertions rather than modified pairs, so there is nothing
+for the mask to collapse: 13 798 changed lines with it off, the same with it on. Combined with
+**Ignore GUIDs** it accounts for about 84 lines. The flag earns its place in the tree.
 
 ## What "Ignore GUIDs" is actually worth
 

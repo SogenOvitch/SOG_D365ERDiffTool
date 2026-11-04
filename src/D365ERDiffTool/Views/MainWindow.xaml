@@ -25,6 +25,12 @@
     </Window.InputBindings>
 
     <Grid Margin="8">
+        <!-- Whole-UI scale driven by the font multiplier. Identity at 1. The panes below work in
+             unscaled layout units, so their row and column arithmetic is unaffected. -->
+        <Grid.LayoutTransform>
+            <ScaleTransform ScaleX="{Binding FontScale}" ScaleY="{Binding FontScale}" />
+        </Grid.LayoutTransform>
+
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -102,6 +108,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -124,20 +131,39 @@
 
             <CheckBox Grid.Column="2"
                       Margin="16,0,0,0"
+                      IsChecked="{Binding IgnoreVersions}"
+                      VerticalAlignment="Center"
+                      Content="Ignore version"
+                      ToolTip="Treat the revision of a referenced object as unchanged — the &quot;v259&quot; a data source carries because of the model it reads. The configuration's own version still counts." />
+
+            <CheckBox Grid.Column="3"
+                      Margin="16,0,0,0"
                       IsChecked="{Binding ChangesOnly}"
                       VerticalAlignment="Center"
                       Content="Changes only"
                       Visibility="{Binding IsTreeView, Converter={StaticResource BoolToVisibility}}"
                       ToolTip="Hide the branches that are identical on both sides" />
 
-            <TextBlock Grid.Column="3"
-                       Margin="24,0"
-                       Foreground="{StaticResource FgMutedBrush}"
-                       Text="{Binding Summary}"
-                       VerticalAlignment="Center" />
+            <StackPanel Grid.Column="4"
+                        Margin="24,0"
+                        Orientation="Horizontal">
+                <TextBlock Foreground="{StaticResource FgMutedBrush}"
+                           Text="{Binding Summary}"
+                           VerticalAlignment="Center" />
+
+                <TextBlock Margin="24,0,6,0"
+                           Foreground="{StaticResource FgMutedBrush}"
+                           Text="Font ×"
+                           VerticalAlignment="Center" />
+
+                <TextBox Text="{Binding FontScaleText, UpdateSourceTrigger=LostFocus}"
+                         ToolTip="UI size multiplier (0.5–3). Remembered between sessions."
+                         VerticalContentAlignment="Center"
+                         Width="46" />
+            </StackPanel>
 
             <!-- Whole-branch expand and collapse, only useful where there is a tree. -->
-            <Button Grid.Column="4"
+            <Button Grid.Column="5"
                     Command="{Binding ExpandSelectedCommand}"
                     Content="+"
                     FontWeight="Bold"
@@ -145,7 +171,7 @@
                     Visibility="{Binding IsTreeView, Converter={StaticResource BoolToVisibility}}"
                     Width="28" />
 
-            <Button Grid.Column="5"
+            <Button Grid.Column="6"
                     Margin="4,0,12,0"
                     Command="{Binding CollapseSelectedCommand}"
                     Content="&#x2212;"
@@ -154,12 +180,12 @@
                     Visibility="{Binding IsTreeView, Converter={StaticResource BoolToVisibility}}"
                     Width="28" />
 
-            <Button Grid.Column="6"
+            <Button Grid.Column="7"
                     Command="{Binding PreviousChangeCommand}"
                     Content="&#x25B2; Previous"
                     ToolTip="Shift+F8 · steps from the cursor" />
 
-            <Button Grid.Column="7"
+            <Button Grid.Column="8"
                     Margin="4,0,0,0"
                     Command="{Binding NextChangeCommand}"
                     Content="&#x25BC; Next"
