@@ -4,7 +4,8 @@ Compares two exported D365 Finance & Operations **Electronic Reporting** configu
 two versions of the same configuration, or a derived configuration against the base it was built
 from.
 
-WPF, .NET 8, MVVM, no external packages.
+WPF, .NET 8, MVVM. One package:
+[D365KnowledgeBase.ERParser](https://www.nuget.org/packages/D365KnowledgeBase.ERParser), which reads the exports.
 
 ## Demo
 
@@ -177,8 +178,6 @@ derivation and is unrelated between the two files.
 
 ```
 src/D365ERDiffTool/
-  Model/        Parsed ER domain types
-  Parsing/      Readers for the exported XML
   Diff/         Myers line diff, word diff, semantic tree build, tree diff
   ViewModels/   MainViewModel, TreeNodeViewModel
   Views/        MainWindow, TextDiffView, TreeDiffView
@@ -194,10 +193,13 @@ system colours that are light whatever the application looks like, and the inact
 selection in a control that has lost focus — was unreadable. Keep it in step with the copy in
 `OneDrive - Sogen\SOGEN\C# WPF\Dark.xaml`.
 
-`Model/` and `Parsing/` are adapted from
-[SOG_D365ERAnalyzer](../SOG_D365ERAnalyzer); the format is documented in that repository's
-`docs/er-xml-schema.md`, which is the specification both tools work from. Fixes to the reader are
-worth carrying across by hand — the two copies are independent.
+The exports are read by the
+[D365KnowledgeBase.ERParser](https://www.nuget.org/packages/D365KnowledgeBase.ERParser) package,
+which [SOG_D365ERAnalyzer](../SOG_D365ERAnalyzer) uses too: one parser for both tools, so a fix to the
+reader reaches both through a version bump. The format is documented in
+[`docs/er-xml-schema.md`](https://github.com/SogenOvitch/SOG_D365ERAnalyzer/blob/main/docs/er-xml-schema.md)
+in the Analyzer's repository — also shipped inside the package — which is the specification both tools
+work from; the "schema doc §" references in the code point into it.
 
 ## Performance
 

@@ -12,4 +12,8 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="D365KnowledgeBase.ERParser" Version="1.0.0" />
+  </ItemGroup>
+
 </Project>

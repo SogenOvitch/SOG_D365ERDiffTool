@@ -2,9 +2,8 @@ using System.Globalization;
 using System.IO;
 using System.Windows.Input;
 using D365ERDiffTool.Diff;
-using D365ERDiffTool.Model;
 using D365ERDiffTool.Services;
-using D365ERDiffTool.Parsing;
+using D365KnowledgeBase.ERParser;
 using Microsoft.Win32;
 
 namespace D365ERDiffTool.ViewModels;
