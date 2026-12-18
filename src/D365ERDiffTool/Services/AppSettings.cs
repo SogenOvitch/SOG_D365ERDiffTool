@@ -1,9 +1,12 @@
-using System.IO;
-using System.Text.Json;
+using WpfKit.Settings;
+using WpfKit.Windows;
 
 namespace D365ERDiffTool.Services;
 
-/// <summary>User preferences persisted between sessions.</summary>
+/// <summary>
+/// User preferences persisted between sessions, in %APPDATA%\D365ERDiffTool\settings.json through WpfKit: a corrupt
+/// or unreadable file gives the defaults, a failed save is ignored. A new preference is a new property.
+/// </summary>
 public sealed class AppSettings
 {
     /// <summary>
@@ -12,55 +15,21 @@ public sealed class AppSettings
     /// </summary>
     public double FontScale { get; set; } = DefaultFontScale;
 
+    /// <summary>The main window's size and position; null until the tool was closed once.</summary>
+    public WindowPlacement? Window { get; set; }
+
     public const double DefaultFontScale = 1.2;
     public const double MinFontScale = 0.5;
     public const double MaxFontScale = 3.0;
 
     public static double ClampFontScale(double value) =>
         double.IsNaN(value) ? DefaultFontScale : Math.Clamp(value, MinFontScale, MaxFontScale);
-}
 
-/// <summary>Loads and saves <see cref="AppSettings"/> as JSON under the user's AppData.</summary>
-public static class SettingsStore
-{
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
-
-    public static string FilePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "D365ERDiffTool", "settings.json");
-
-    public static AppSettings Load()
+    /// <summary>The settings file, its font scale brought back into range.</summary>
+    public static JsonSettingsStore<AppSettings> Open()
     {
-        try
-        {
-            if (File.Exists(FilePath))
-            {
-                var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath));
-                if (settings is not null)
-                {
-                    settings.FontScale = AppSettings.ClampFontScale(settings.FontScale);
-                    return settings;
-                }
-            }
-        }
-        catch
-        {
-            // A corrupt or unreadable settings file must never block startup: fall back to defaults.
-        }
-
-        return new AppSettings();
-    }
-
-    public static void Save(AppSettings settings)
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(settings, JsonOptions));
-        }
-        catch
-        {
-            // Persisting preferences is best-effort: a failure here should not surface as an error.
-        }
+        var store = JsonSettingsStore<AppSettings>.ForApp("D365ERDiffTool");
+        store.Settings.FontScale = ClampFontScale(store.Settings.FontScale);
+        return store;
     }
 }

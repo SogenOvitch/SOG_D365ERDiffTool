@@ -1,7 +1,9 @@
 using System.IO;
 using System.Windows;
+using D365ERDiffTool.Services;
 using D365ERDiffTool.ViewModels;
 using D365ERDiffTool.Views;
+using WpfKit.Windows;
 
 namespace D365ERDiffTool;
 
@@ -15,7 +17,8 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        var viewModel = new MainViewModel();
+        var settings = AppSettings.Open();
+        var viewModel = new MainViewModel(settings);
 
         var files = e.Args.Where(File.Exists).Take(2).ToArray();
         if (files.Length == 2)
@@ -25,6 +28,7 @@ public partial class App : Application
         }
 
         var window = new MainWindow { DataContext = viewModel };
+        window.RememberPlacement(settings, s => s.Window, (s, p) => s.Window = p);
         MainWindow = window;
         window.Show();
 

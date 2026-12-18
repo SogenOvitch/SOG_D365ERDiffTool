@@ -5,6 +5,7 @@ using D365ERDiffTool.Diff;
 using D365ERDiffTool.Services;
 using D365KnowledgeBase.ERParser;
 using Microsoft.Win32;
+using WpfKit.Settings;
 
 namespace D365ERDiffTool.ViewModels;
 
@@ -13,8 +14,13 @@ public sealed class MainViewModel : ObservableObject
     private const string Filter =
         "ER configuration (*.xml)|*.xml|All files (*.*)|*.*";
 
-    public MainViewModel()
+    private readonly JsonSettingsStore<AppSettings> _settings;
+
+    /// <param name="settings">The settings file, shared with the window that keeps its placement there.</param>
+    public MainViewModel(JsonSettingsStore<AppSettings> settings)
     {
+        _settings = settings;
+
         BrowseLeftCommand = new RelayCommand(() => Browse(isLeft: true));
         BrowseRightCommand = new RelayCommand(() => Browse(isLeft: false));
         SwapCommand = new RelayCommand(Swap, () => LeftPath is not null || RightPath is not null);
@@ -25,7 +31,7 @@ public sealed class MainViewModel : ObservableObject
         CollapseSelectedCommand = new RelayCommand(() => SetSelectedExpanded(false), HasSelectedNode);
 
         // Restored before any binding fires, so the initial assignment does not trigger a save.
-        _fontScale = SettingsStore.Load().FontScale;
+        _fontScale = settings.Settings.FontScale;
         _settingsLoaded = true;
     }
 
@@ -52,7 +58,9 @@ public sealed class MainViewModel : ObservableObject
 
             OnPropertyChanged(nameof(FontScaleText));
 
-            if (_settingsLoaded) SettingsStore.Save(new AppSettings { FontScale = _fontScale });
+            if (!_settingsLoaded) return;
+            _settings.Settings.FontScale = _fontScale;
+            _settings.Save();
         }
     }
 

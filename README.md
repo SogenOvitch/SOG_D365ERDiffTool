@@ -4,8 +4,13 @@ Compares two exported D365 Finance & Operations **Electronic Reporting** configu
 two versions of the same configuration, or a derived configuration against the base it was built
 from.
 
-WPF, .NET 8, MVVM. One package:
-[D365KnowledgeBase.ERParser](https://www.nuget.org/packages/D365KnowledgeBase.ERParser), which reads the exports.
+WPF, .NET 8, MVVM. Two packages:
+[D365KnowledgeBase.ERParser](https://www.nuget.org/packages/D365KnowledgeBase.ERParser), which reads the exports,
+and [WpfKit](https://www.nuget.org/packages/WpfKit): the dark theme, the settings file and the window placement.
+
+`.\publish.ps1` builds `publish\single\D365ERDiffTool.exe`: one self-contained file (win-x64) that runs without .NET
+installed, plus the same as a zipped folder for machines that block programs unpacking to `%TEMP%`. The font scale and
+the window's size, position and maximized state are kept in `%APPDATA%\D365ERDiffTool\settings.json`.
 
 ## Demo
 
@@ -183,15 +188,15 @@ src/D365ERDiffTool/
   Views/        MainWindow, TextDiffView, TreeDiffView
   Controls/     ChangeMap strip, DiffText inline renderer
   Converters/   Diff colours and small view helpers
-  Themes/       Dark.xaml
+  Services/     AppSettings (settings.json through WpfKit)
 ```
 
-`Themes/Dark.xaml` is the shared Sogen theme, and this tool's work added to it: a dark context
-menu and menu items, a dark `RichTextBox`, a `TreeViewItem` template that settles its own selection
-colours, and overrides for the system selection brushes. The stock templates paint selection with
-system colours that are light whatever the application looks like, and the inactive pair — a
-selection in a control that has lost focus — was unreadable. Keep it in step with the copy in
-`OneDrive - Sogen\SOGEN\C# WPF\Dark.xaml`.
+The dark theme is WpfKit's (`/WpfKit;component/Themes/Dark.xaml`), shared with the author's other
+WPF tools; this tool's work went into it: a dark context menu and menu items, a dark `RichTextBox`,
+a `TreeViewItem` template that settles its own selection colours, and overrides for the system
+selection brushes. The stock templates paint selection with system colours that are light whatever
+the application looks like, and the inactive pair — a selection in a control that has lost focus —
+was unreadable. A fix to the theme goes into WpfKit, not into a copy here.
 
 The exports are read by the
 [D365KnowledgeBase.ERParser](https://www.nuget.org/packages/D365KnowledgeBase.ERParser) package,
