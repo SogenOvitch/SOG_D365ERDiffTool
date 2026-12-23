@@ -200,7 +200,7 @@ was unreadable. A fix to the theme goes into WpfKit, not into a copy here.
 
 The exports are read by the
 [D365KnowledgeBase.ERParser](https://www.nuget.org/packages/D365KnowledgeBase.ERParser) package,
-which [SOG_D365ERAnalyzer](../SOG_D365ERAnalyzer) uses too: one parser for both tools, so a fix to the
+which [SOG_D365ERAnalyzer](https://github.com/SogenOvitch/SOG_D365ERAnalyzer) uses too: one parser for both tools, so a fix to the
 reader reaches both through a version bump. The format is documented in
 [`docs/er-xml-schema.md`](https://github.com/SogenOvitch/SOG_D365ERAnalyzer/blob/main/docs/er-xml-schema.md)
 in the Analyzer's repository — also shipped inside the package — which is the specification both tools
